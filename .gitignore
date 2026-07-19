@@ -9,3 +9,8 @@ out/
 *.log
 .DS_Store
 thumbs.db
+
+# ADW runner — secrets and run transcripts (never commit)
+.claude/adw/adw.env
+.claude/adw/runs/
+.claude/adw/__pycache__/
