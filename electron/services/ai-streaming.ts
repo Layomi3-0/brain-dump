@@ -1,4 +1,4 @@
-import type { GoogleGenerativeAI } from '@google/generative-ai'
+import type { GoogleGenerativeAI, ModelParams, Part, GenerateContentStreamResult } from '@google/generative-ai'
 import type Anthropic from '@anthropic-ai/sdk'
 import { getClaudeTools, getGeminiTools, executeTool } from './ai-tools'
 import type { ObsidianCLI } from './obsidian-cli'
@@ -86,9 +86,9 @@ function startGeminiChat(
   options?: StreamOptions,
 ) {
   const vaultAvailable = obsidianCLI?.isAvailable() ?? false
-  const modelConfig: any = { model, systemInstruction: systemPrompt }
+  const modelConfig: ModelParams = { model, systemInstruction: systemPrompt }
   if (!options?.disableTools) {
-    modelConfig.tools = getGeminiTools(vaultAvailable)
+    modelConfig.tools = getGeminiTools(vaultAvailable) as ModelParams['tools']
   }
 
   const history = (options?.conversationHistory ?? []).map(msg => ({
@@ -104,7 +104,7 @@ interface GeminiFunctionCall {
   args: Record<string, string>
 }
 
-async function* consumeGeminiStream(response: any, signal?: AbortSignal): AsyncGenerator<string, GeminiFunctionCall[]> {
+async function* consumeGeminiStream(response: GenerateContentStreamResult, signal?: AbortSignal): AsyncGenerator<string, GeminiFunctionCall[]> {
   const functionCalls: GeminiFunctionCall[] = []
 
   for await (const chunk of response.stream) {
@@ -129,8 +129,8 @@ function toGeminiToolResponse(name: string, result: { message: string; success: 
   return { functionResponse: { name, response: { result: result.message, success: result.success } } }
 }
 
-function buildGeminiMessageParts(text: string, attachments: Attachment[]): any[] {
-  const parts: any[] = []
+function buildGeminiMessageParts(text: string, attachments: Attachment[]): Part[] {
+  const parts: Part[] = []
   for (const att of attachments) {
     if (isInlineableAttachment(att)) {
       parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } })
@@ -172,7 +172,7 @@ export async function* streamClaude(
 
     messages.push({ role: 'assistant', content: toAssistantContent(textParts, toolBlocks) })
 
-    const toolResults: any[] = []
+    const toolResults: Anthropic.ToolResultBlockParam[] = []
     for (const block of toolBlocks) {
       throwIfAborted(signal)
       const result = await executeTool(block.name, block.input, obsidianCLI!)
@@ -206,7 +206,7 @@ function toClaudeMessages(
   }))
 
   if (attachments.length > 0) {
-    const contentBlocks: any[] = []
+    const contentBlocks: Anthropic.ContentBlockParam[] = []
     for (const att of attachments) {
       const block = toClaudeAttachmentBlock(att)
       if (block) contentBlocks.push(block)
@@ -220,11 +220,11 @@ function toClaudeMessages(
   return messages
 }
 
-function toClaudeAttachmentBlock(att: Attachment): any | null {
+function toClaudeAttachmentBlock(att: Attachment): Anthropic.ImageBlockParam | Anthropic.DocumentBlockParam | null {
   if (att.mimeType.startsWith('image/')) {
     return {
       type: 'image',
-      source: { type: 'base64', media_type: att.mimeType, data: att.base64 },
+      source: { type: 'base64', media_type: att.mimeType as Anthropic.Base64ImageSource['media_type'], data: att.base64 },
     }
   }
   if (att.mimeType === 'application/pdf') {
@@ -241,10 +241,10 @@ function startClaudeStream(
   model: string,
   systemPrompt: string,
   messages: Anthropic.MessageParam[],
-  tools: any[],
+  tools: ReturnType<typeof getClaudeTools>,
   signal?: AbortSignal,
 ) {
-  const config: any = { model, max_tokens: 32768, system: systemPrompt, messages }
+  const config: Anthropic.MessageStreamParams = { model, max_tokens: 32768, system: systemPrompt, messages }
   if (tools.length > 0) config.tools = tools
   return client.messages.stream(config, signal ? { signal } : undefined)
 }
@@ -260,7 +260,7 @@ interface ClaudeStreamResult {
   toolBlocks: ClaudeToolBlock[]
 }
 
-async function* consumeClaudeStream(stream: any, signal?: AbortSignal): AsyncGenerator<string, ClaudeStreamResult> {
+async function* consumeClaudeStream(stream: ReturnType<typeof startClaudeStream>, signal?: AbortSignal): AsyncGenerator<string, ClaudeStreamResult> {
   const textParts: string[] = []
   const toolBlocks: ClaudeToolBlock[] = []
   let pendingId = ''
@@ -297,7 +297,7 @@ async function* consumeClaudeStream(stream: any, signal?: AbortSignal): AsyncGen
 
 const KEEP_RECENT_TOOL_RESULTS = 15
 
-function ageToolResults(messages: any[]): void {
+function ageToolResults(messages: Anthropic.MessageParam[]): void {
   let recentSeen = 0
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i]
@@ -317,7 +317,7 @@ function ageToolResults(messages: any[]): void {
   }
 }
 
-function findToolName(messages: any[], toolUseId: string, beforeIndex: number): string {
+function findToolName(messages: Anthropic.MessageParam[], toolUseId: string, beforeIndex: number): string {
   for (let i = beforeIndex - 1; i >= 0; i--) {
     const msg = messages[i]
     if (msg.role !== 'assistant' || !Array.isArray(msg.content)) continue
@@ -328,8 +328,8 @@ function findToolName(messages: any[], toolUseId: string, beforeIndex: number): 
   return 'unknown'
 }
 
-function toAssistantContent(textParts: string[], toolBlocks: ClaudeToolBlock[]): any[] {
-  const content: any[] = []
+function toAssistantContent(textParts: string[], toolBlocks: ClaudeToolBlock[]): Anthropic.ContentBlockParam[] {
+  const content: Anthropic.ContentBlockParam[] = []
   if (textParts.length > 0) {
     content.push({ type: 'text', text: textParts.join('') })
   }
