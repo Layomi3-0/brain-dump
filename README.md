@@ -144,6 +144,46 @@ anthropic_api_key = ""
 gemini_api_key = ""
 ```
 
+## Chrome Extension
+
+A companion Chrome side panel that lets you query Brain Dump from any tab — with the active page (and any tabs you `@mention`) included as context. The panel talks to the desktop app over a localhost WebSocket, so the desktop app must be running.
+
+![Side panel in action](docs/screenshots/sidepanel-chat.png)
+
+### Install (unpacked)
+
+1. Build the extension:
+   ```bash
+   cd chrome-extension
+   npm install
+   npm run build
+   ```
+2. Open `chrome://extensions`, enable **Developer mode** (top-right), click **Load unpacked**, and select `chrome-extension/dist/`.
+
+### Pair with the desktop app
+
+The desktop app generates a pairing token on first launch at `~/.brain-dump/extension-token`.
+
+1. Click the extension's **Details → Extension options** (or right-click the toolbar icon → **Options**).
+2. Run `cat ~/.brain-dump/extension-token` and paste the value into the **Token** field.
+3. Click **Test connection**, then **Save**.
+
+![Options page](docs/screenshots/options-pairing.png)
+
+### Use the side panel
+
+- Open with `⌘⇧O` on macOS / `Ctrl+Shift+L` elsewhere (rebind at `chrome://extensions/shortcuts`).
+- Type a question — the active tab's title, URL, selection, and page text are sent as context automatically.
+- Type `@` to pull other open tabs into the conversation.
+- `⌃N` starts a new chat. The header shows the live connection status to the desktop app.
+
+![Mentioning tabs](docs/screenshots/sidepanel-mention.png)
+
+### Troubleshooting
+
+- **Stuck unpaired or "Token rejected"** — re-run the pairing steps. The token rotates if you delete `~/.brain-dump/extension-token`.
+- **"Disconnected" in the header** — the desktop app isn't running, or isn't listening on `127.0.0.1:51789`. Launch Brain Dump and the side panel will reconnect automatically.
+
 ## Keyboard Shortcuts
 
 | Key | Action |
