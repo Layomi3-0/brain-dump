@@ -166,15 +166,18 @@ describe('useAppKeyboard', () => {
       expect(params.setQuery).toHaveBeenCalledWith('/briefing ')
     })
 
-    it('Enter does not select command when query partially matches', () => {
+    it('Enter completes the highlighted command when query partially matches', () => {
       const params = defaultParams({ query: '/bri' })
       const { result } = renderHook(() => useAppKeyboard(params))
 
+      expect(result.current.filteredCommands[0].name).toBe('/briefing')
+
       act(() => { result.current.onKeyDown(makeKeyEvent('Enter')) })
 
-      // Should fall through to the default handleKeyDown
-      expect(params.setQuery).not.toHaveBeenCalled()
-      expect(params.handleKeyDown).toHaveBeenCalled()
+      // Enter completes the highlighted command, same as Tab — a partial query
+      // like '/bri' is never passed through to the default handler.
+      expect(params.setQuery).toHaveBeenCalledWith('/briefing ')
+      expect(params.handleKeyDown).not.toHaveBeenCalled()
     })
   })
 
