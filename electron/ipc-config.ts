@@ -1,6 +1,9 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { loadConfig, saveConfig } from './config'
 import type { AppConfig } from './config'
+import { buildLogger } from './services/logger'
+
+const log = buildLogger('ipc-config')
 
 export function registerConfigHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle('config:get', async () => loadConfig())
@@ -10,7 +13,7 @@ export function registerConfigHandlers(mainWindow: BrowserWindow): void {
       saveConfig(settings)
       return { success: true }
     } catch (err) {
-      console.error('[config:save]', err)
+      log.error('config:save failed:', err)
       return { success: false }
     }
   })

@@ -5,8 +5,12 @@ import type { ObsidianCLI } from './obsidian-cli'
 import { MAP_SYSTEM_PROMPT, PROJECT_SUMMARY_SCHEMA, type AIConfig } from './ai-helpers'
 import { streamGemini, streamClaude } from './ai-streaming'
 import { buildMapMessage, buildReduceMessage } from './ai-briefing-messages'
+import { buildLogger } from './logger'
 
 export { buildMapMessage, buildReduceMessage }
+
+const log = buildLogger('ai:briefing')
+const aiLog = buildLogger('ai')
 
 export interface ProjectManifestEntry {
   title: string
@@ -45,7 +49,7 @@ export async function* streamBriefing(
   recentHistory: string,
 ): AsyncGenerator<string> {
   const manifest = await buildProjectManifest(deps)
-  console.log(`[ai:briefing] Manifest built: ${manifest.length} projects`)
+  log.debug(`Manifest built: ${manifest.length} projects`)
 
   if (manifest.length === 0) {
     yield 'No projects found in the Projects/ folder. Check your vault path.'
@@ -61,7 +65,7 @@ export async function* streamBriefing(
   }
 
   yield* reportFailures(summaries)
-  console.log(`[ai:briefing] Map phase complete. ${summaries.length} summaries`)
+  log.debug(`Map phase complete. ${summaries.length} summaries`)
 
   yield* streamReducePhase(deps, summaries, manifest.length, query, systemPrompt, recentHistory)
 }
@@ -110,7 +114,7 @@ async function* streamReducePhase(
     yield* streamGemini(deps.geminiClient, deps.config.geminiModel, systemPrompt, reduceMessage, deps.obsidianCLI, { disableTools: true })
   }
 
-  console.log(`[ai:briefing] Reduce phase complete. Manifest: ${manifestCount}, Summaries: ${summaries.length}`)
+  log.debug(`Reduce phase complete. Manifest: ${manifestCount}, Summaries: ${summaries.length}`)
 }
 
 async function buildProjectManifest(deps: BriefingDeps): Promise<ProjectManifestEntry[]> {
@@ -164,7 +168,7 @@ async function extractProjectSummary(deps: BriefingDeps, entry: ProjectManifestE
     const json = stripCodeFences(raw)
     return parseSummaryResponse(entry, JSON.parse(json))
   } catch (err) {
-    console.error(`[ai] Extraction failed for ${entry.title}:`, err)
+    aiLog.error(`Extraction failed for ${entry.title}:`, err)
     return buildFallbackSummary(entry)
   }
 }

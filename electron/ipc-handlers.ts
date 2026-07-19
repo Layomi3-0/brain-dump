@@ -11,6 +11,10 @@ import { loadConfig } from './config'
 import { hideWindow, setCompact, setExpanded } from './window'
 import { registerConfigHandlers } from './ipc-config'
 import { handleAIQuery, cancelRequest, getCurrentSessionId, setCurrentSessionId, resetSessionId, getLastNoteOpened, setLastNoteOpened, isFirstInvocationToday, createWindowSender } from './ai-handler'
+import { buildLogger } from './services/logger'
+
+const aiQueryLog = buildLogger('ai:query')
+const kanbanLog = buildLogger('kanban')
 
 interface Services {
   mainWindow: BrowserWindow
@@ -118,7 +122,7 @@ function registerAIHandlers(mainWindow: BrowserWindow, getAIService: () => AISer
   ipcMain.on('ai:query', (_event, requestId: string, query: string, attachments?: { id: string; name: string; mimeType: string; base64: string; size: number }[]) => {
     const sender = createWindowSender(mainWindow, requestId)
     handleAIQuery(requestId, query, sender, getAIService(), getMemoryService(), attachments ?? []).catch((err) => {
-      console.error('[ai:query] Unhandled error:', err)
+      aiQueryLog.error('Unhandled error:', err)
       sender.send(`Error: ${err instanceof Error ? err.message : String(err)}`)
       sender.finish(false)
     })
@@ -203,7 +207,7 @@ function registerKanbanHandler(): void {
       const projects = fetchKanbanProjects(config.kanbanPath)
       return { cards, projects }
     } catch (err) {
-      console.error('[kanban] Failed to fetch summary:', err)
+      kanbanLog.error('Failed to fetch summary:', err)
       return { cards: [], projects: [] }
     }
   })

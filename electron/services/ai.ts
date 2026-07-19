@@ -10,8 +10,12 @@ import type { AIConfig, AIProvider } from './ai-helpers'
 import { streamGemini, streamClaude } from './ai-streaming'
 import { streamBriefing } from './ai-briefing'
 import type { Attachment } from '../ai-handler'
+import { buildLogger } from './logger'
 
 export type { AIProvider } from './ai-helpers'
+
+const log = buildLogger('ai')
+const promptLog = buildLogger('ai:prompt')
 
 interface SessionContext {
   recentQueries: string[]
@@ -49,16 +53,16 @@ export class AIService {
   private initClients(): void {
     if (this.config.geminiApiKey) {
       this.geminiClient = new GoogleGenerativeAI(this.config.geminiApiKey)
-      console.log(`[ai] Gemini client initialized (model: ${this.config.geminiModel})`)
+      log.info(`Gemini client initialized (model: ${this.config.geminiModel})`)
     }
 
     if (this.config.anthropicApiKey) {
       this.anthropicClient = new Anthropic({ apiKey: this.config.anthropicApiKey })
-      console.log(`[ai] Claude client initialized (model: ${this.config.anthropicModel})`)
+      log.info(`Claude client initialized (model: ${this.config.anthropicModel})`)
     }
 
     if (!this.geminiClient && !this.anthropicClient) {
-      console.warn('[ai] No AI provider configured — set keys in ~/.brain-dump/config.toml')
+      log.warn('No AI provider configured — set keys in ~/.brain-dump/config.toml')
     }
   }
 
@@ -72,7 +76,7 @@ export class AIService {
 
   setProvider(provider: AIProvider): void {
     this.config.provider = provider
-    console.log(`[ai] Switched to provider: ${provider}`)
+    log.info(`Switched to provider: ${provider}`)
   }
 
   getAvailableProviders(): AIProvider[] {
@@ -120,7 +124,7 @@ export class AIService {
     const relevantContext = await this.gatherContext(query, skill)
     const userMessage = buildUserMessage(query, relevantContext, recentHistory, session.lastNoteOpened, CONTEXT_BUDGET.VAULT_CONTEXT * 4)
     const history = session.conversationHistory ?? []
-    console.log(`[ai] Context: ${relevantContext.length} chunks, History: ${history.length} msgs, Attachments: ${attachments.length}, Provider: ${this.config.provider}`)
+    log.debug(`Context: ${relevantContext.length} chunks, History: ${history.length} msgs, Attachments: ${attachments.length}, Provider: ${this.config.provider}`)
     logPromptDetails(systemPrompt, userMessage)
 
     yield* this.streamViaProvider(systemPrompt, userMessage, history, attachments, signal)
@@ -155,7 +159,7 @@ export class AIService {
   private async gatherContext(query: string, skill?: string | null): Promise<string[]> {
     const cleanQuery = query.replace(/^[/>]\s*/, '').trim()
     if (isConversational(cleanQuery)) {
-      console.log('[ai] Skipping vault context for conversational query')
+      log.debug('Skipping vault context for conversational query')
       return []
     }
 
@@ -193,7 +197,7 @@ export class AIService {
       const results = await this.obsidianCLI.search(query)
       return results.slice(0, 10)
     } catch (err) {
-      console.error('[ai] CLI search failed:', err)
+      log.error('CLI search failed:', err)
       return []
     }
   }
@@ -204,7 +208,7 @@ export class AIService {
       if (!queryEmbedding) return []
       return this.memoryService.searchEmbeddings(queryEmbedding, 5)
     } catch (err) {
-      console.error('[ai] Semantic search failed:', err)
+      log.error('Semantic search failed:', err)
       return []
     }
   }
@@ -227,16 +231,16 @@ export class AIService {
 
 function logPromptDetails(systemPrompt: string, userMessage: string): void {
   const sections = systemPrompt.split('\n\n---\n\n')
-  console.log('[ai:prompt] ═══════════════════════════════════════')
-  console.log(`[ai:prompt] System prompt: ${systemPrompt.length} chars, ${sections.length} sections`)
+  promptLog.debug('═══════════════════════════════════════')
+  promptLog.debug(`System prompt: ${systemPrompt.length} chars, ${sections.length} sections`)
   for (let i = 0; i < sections.length; i++) {
     const preview = sections[i].slice(0, 80).replace(/\n/g, ' ')
-    console.log(`[ai:prompt]   [${i + 1}] ${preview}...`)
+    promptLog.debug(`  [${i + 1}] ${preview}...`)
   }
-  console.log(`[ai:prompt] User message: ${userMessage.length} chars`)
+  promptLog.debug(`User message: ${userMessage.length} chars`)
   const userPreview = userMessage.slice(0, 200).replace(/\n/g, ' ')
-  console.log(`[ai:prompt]   ${userPreview}...`)
-  console.log('[ai:prompt] ═══════════════════════════════════════')
+  promptLog.debug(`  ${userPreview}...`)
+  promptLog.debug('═══════════════════════════════════════')
 }
 
 function formatRecentQueries(queries: string[]): string {

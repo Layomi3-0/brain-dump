@@ -5,7 +5,9 @@ import type { SearchService } from './search'
 import type { ObsidianCLI } from './obsidian-cli'
 import { handleAIQuery, cancelRequest, type ChunkSender, type Attachment, getCurrentSessionId, resetSessionId, setCurrentSessionId, setLastNoteOpened, getLastNoteOpened, isFirstInvocationToday } from '../ai-handler'
 import { loadOrCreateToken } from './extension-token'
+import { buildLogger } from './logger'
 
+const log = buildLogger('extension-bridge')
 const PORT = 51789
 const HOST = '127.0.0.1'
 
@@ -36,15 +38,15 @@ export function startExtensionBridge(deps: BridgeDeps): WebSocketServer {
   const wss = new WebSocketServer({ host: HOST, port: PORT })
 
   wss.on('connection', (ws) => attachClient(ws, token, deps))
-  wss.on('listening', () => console.log(`[extension-bridge] Listening on ws://${HOST}:${PORT}`))
-  wss.on('error', (err) => console.error('[extension-bridge] Error:', err))
+  wss.on('listening', () => log.info(`Listening on ws://${HOST}:${PORT}`))
+  wss.on('error', (err) => log.error('Error:', err))
 
   return wss
 }
 
 function attachClient(ws: WebSocket, token: string, deps: BridgeDeps): void {
   let authenticated = false
-  console.log('[extension-bridge] Client connected')
+  log.info('Client connected')
 
   ws.on('message', async (raw) => {
     const msg = parseMessage(raw.toString())
@@ -56,13 +58,13 @@ function attachClient(ws: WebSocket, token: string, deps: BridgeDeps): void {
     }
 
     routeMessage(ws, msg, deps).catch((err) => {
-      console.error('[extension-bridge] route error:', err)
+      log.error('route error:', err)
       sendError(ws, msg.requestId ?? '', err instanceof Error ? err.message : String(err))
     })
   })
 
-  ws.on('close', () => console.log('[extension-bridge] Client disconnected'))
-  ws.on('error', (err) => console.error('[extension-bridge] Client error:', err))
+  ws.on('close', () => log.info('Client disconnected'))
+  ws.on('error', (err) => log.error('Client error:', err))
 }
 
 function parseMessage(raw: string): { type: string; requestId?: string; [k: string]: any } | null {
@@ -95,7 +97,7 @@ async function runQuery(ws: WebSocket, msg: any, deps: BridgeDeps): Promise<void
   try {
     await handleAIQuery(requestId, query, sender, deps.getAIService(), deps.getMemoryService(), attachments)
   } catch (err) {
-    console.error('[extension-bridge] AI query error:', err)
+    log.error('AI query error:', err)
     sender.send(`Error: ${err instanceof Error ? err.message : String(err)}`)
     sender.finish(false)
   }

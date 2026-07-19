@@ -1,12 +1,14 @@
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
+import { buildLogger } from './logger'
 import type { CLISearchResult, CLITag } from './obsidian-cli-parsers'
 import { execCLI, parsePathLines, prepareContent } from './obsidian-cli-parsers'
 
 export type { CLISearchResult, CLITag }
 
 const OBSIDIAN_BIN = '/Applications/Obsidian.app/Contents/MacOS/obsidian'
+const log = buildLogger('obsidian-cli')
 
 export class ObsidianCLI {
   private available = true
@@ -25,15 +27,15 @@ export class ObsidianCLI {
     try {
       await this.exec(['version'])
       this.available = true
-      console.log('[obsidian-cli] Available')
+      log.info('Available')
     } catch {
       this.available = false
-      console.warn('[obsidian-cli] Not available — falling back to direct file access')
+      log.warn('Not available — falling back to direct file access')
     }
     this.recheckTimer = setInterval(() => {
       if (!this.available) {
         this.exec(['version'])
-          .then(() => { this.available = true; console.log('[obsidian-cli] Now available') })
+          .then(() => { this.available = true; log.info('Now available') })
           .catch(() => {})
       }
     }, 60_000)
@@ -75,20 +77,20 @@ export class ObsidianCLI {
   }
 
   async openNote(name: string): Promise<boolean> {
-    console.log('[obsidian-cli] openNote called, available:', this.available, 'name:', name)
+    log.debug('openNote called, available:', this.available, 'name:', name)
     if (!this.available) return false
     try {
-      console.log('[obsidian-cli] openNote success:', await this.exec(['open', `file=${name}`]))
+      log.debug('openNote success:', await this.exec(['open', `file=${name}`]))
       return true
-    } catch (err) { console.error('[obsidian-cli] openNote failed:', err); return false }
+    } catch (err) { log.error('openNote failed:', err); return false }
   }
 
   async createNote(name: string, content: string, folder?: string): Promise<boolean> {
     if (!this.available) return false
-    console.log(`[obsidian-cli] createNote: name="${name}", content=${content.length} chars, folder="${folder || ''}"`)
+    log.debug(`createNote: name="${name}", content=${content.length} chars, folder="${folder || ''}"`)
     const existing = await this.findNotePath(name)
     if (existing) {
-      console.warn(`[obsidian-cli] createNote BLOCKED: "${name}" already exists at ${existing}. Use edit_note instead.`)
+      log.warn(`createNote BLOCKED: "${name}" already exists at ${existing}. Use edit_note instead.`)
       return false
     }
     try {
@@ -96,27 +98,27 @@ export class ObsidianCLI {
       if (folder) args.push(`path=${folder.replace(/\/+$/, '')}/${name}.md`)
       const output = await this.exec(args)
       const created = await this.verifyNoteExists(name)
-      if (!created) console.error(`[obsidian-cli] createNote: CLI returned success but note "${name}" not found. Output: ${output}`)
+      if (!created) log.error(`createNote: CLI returned success but note "${name}" not found. Output: ${output}`)
       return created
-    } catch (err) { console.error(`[obsidian-cli] createNote failed:`, err); return false }
+    } catch (err) { log.error('createNote failed:', err); return false }
   }
 
   async overwriteNote(name: string, content: string): Promise<{ success: boolean; path: string | null }> {
     if (!this.available) return { success: false, path: null }
     const notePath = await this.findNotePath(name)
     if (!notePath) return { success: false, path: null }
-    console.log(`[obsidian-cli] overwriteNote: name="${name}", path="${notePath}", content=${content.length} chars`)
+    log.debug(`overwriteNote: name="${name}", path="${notePath}", content=${content.length} chars`)
     if (this.vaultPath) {
       try {
         writeFileSync(join(this.vaultPath, notePath), content, 'utf-8')
-        console.log(`[obsidian-cli] overwriteNote: wrote ${content.length} chars to ${join(this.vaultPath, notePath)}`)
+        log.debug(`overwriteNote: wrote ${content.length} chars to ${join(this.vaultPath, notePath)}`)
         return { success: true, path: notePath }
-      } catch (err) { console.error(`[obsidian-cli] overwriteNote filesystem write failed:`, err); return { success: false, path: notePath } }
+      } catch (err) { log.error('overwriteNote filesystem write failed:', err); return { success: false, path: notePath } }
     }
     try {
       await this.exec(['create', `name=${name}`, prepareContent(content), 'overwrite'])
       return { success: true, path: notePath }
-    } catch (err) { console.error(`[obsidian-cli] overwriteNote CLI fallback failed:`, err); return { success: false, path: notePath } }
+    } catch (err) { log.error('overwriteNote CLI fallback failed:', err); return { success: false, path: notePath } }
   }
 
   async findNotePath(name: string): Promise<string | null> {
@@ -129,7 +131,7 @@ export class ObsidianCLI {
       const foundName = lines.find(l => l.startsWith('name\t'))?.split('\t')[1]?.trim() || null
       if (!foundPath || !foundName) return null
       if (foundName.toLowerCase() !== bareName.toLowerCase()) {
-        console.warn(`[obsidian-cli] findNotePath: asked for "${bareName}" but CLI returned "${foundName}" — rejecting fuzzy match`)
+        log.warn(`findNotePath: asked for "${bareName}" but CLI returned "${foundName}" — rejecting fuzzy match`)
         return null
       }
       return foundPath
@@ -138,21 +140,21 @@ export class ObsidianCLI {
 
   async appendToNote(name: string, content: string): Promise<boolean> {
     if (!this.available) return false
-    console.log(`[obsidian-cli] appendToNote: file="${name}", content=${content.length} chars`)
+    log.debug(`appendToNote: file="${name}", content=${content.length} chars`)
     const notePath = await this.findNotePath(name)
     if (notePath && this.vaultPath) {
       try {
         const absPath = join(this.vaultPath, notePath)
         writeFileSync(absPath, readFileSync(absPath, 'utf-8') + '\n' + content, 'utf-8')
-        console.log(`[obsidian-cli] appendToNote: appended ${content.length} chars to ${absPath}`)
+        log.debug(`appendToNote: appended ${content.length} chars to ${absPath}`)
         return true
-      } catch (err) { console.error(`[obsidian-cli] appendToNote filesystem write failed:`, err) }
+      } catch (err) { log.error('appendToNote filesystem write failed:', err) }
     }
     try {
       const ref = notePath ? `path=${notePath}` : `file=${name}`
       await this.exec(['append', ref, `content=${content}`])
       return true
-    } catch (err) { console.error(`[obsidian-cli] appendToNote failed:`, err); return false }
+    } catch (err) { log.error('appendToNote failed:', err); return false }
   }
 
   async prependToNote(name: string, content: string): Promise<boolean> {
@@ -163,7 +165,7 @@ export class ObsidianCLI {
         const absPath = join(this.vaultPath, notePath)
         writeFileSync(absPath, content + '\n' + readFileSync(absPath, 'utf-8'), 'utf-8')
         return true
-      } catch (err) { console.error(`[obsidian-cli] prependToNote filesystem write failed:`, err) }
+      } catch (err) { log.error('prependToNote filesystem write failed:', err) }
     }
     try {
       const ref = notePath ? `path=${notePath}` : `file=${name}`
@@ -208,18 +210,18 @@ export class ObsidianCLI {
   }
 
   async openNotePath(path: string): Promise<boolean> {
-    console.log('[obsidian-cli] openNotePath called, available:', this.available, 'path:', path)
+    log.debug('openNotePath called, available:', this.available, 'path:', path)
     if (!this.available) return false
     try {
-      console.log('[obsidian-cli] openNotePath success:', await this.exec(['open', `path=${path}`]))
+      log.debug('openNotePath success:', await this.exec(['open', `path=${path}`]))
       return true
-    } catch (err) { console.error('[obsidian-cli] openNotePath failed:', err); return false }
+    } catch (err) { log.error('openNotePath failed:', err); return false }
   }
 
   private async verifyNoteExists(name: string): Promise<boolean> {
     try {
       const path = await this.findNotePath(name)
-      console.log(`[obsidian-cli] verifyNoteExists("${name}"): ${path ?? 'NOT FOUND'}`)
+      log.debug(`verifyNoteExists("${name}"): ${path ?? 'NOT FOUND'}`)
       return path !== null
     } catch { return false }
   }
