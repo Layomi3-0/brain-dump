@@ -2,7 +2,9 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync } from 'f
 import { join } from 'path'
 import { homedir } from 'os'
 import { randomBytes } from 'crypto'
+import { buildLogger } from './logger'
 
+const log = buildLogger('extension-token')
 const TOKEN_DIR = join(homedir(), '.brain-dump')
 const TOKEN_PATH = join(TOKEN_DIR, 'extension-token')
 
@@ -23,6 +25,6 @@ function persistNewToken(): string {
   const token = randomBytes(32).toString('hex')
   writeFileSync(TOKEN_PATH, token, { encoding: 'utf-8', mode: 0o600 })
   chmodSync(TOKEN_PATH, 0o600)
-  console.log(`[extension-token] Wrote new token to ${TOKEN_PATH}`)
+  log.info(`Wrote new token to ${TOKEN_PATH}`)
   return token
 }

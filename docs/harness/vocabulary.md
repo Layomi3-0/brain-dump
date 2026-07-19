@@ -35,6 +35,14 @@ When you need a word for a concept already listed, **use the word listed here.**
 | Tear down after work | `dispose` | cleanup, teardown, destroy, close |
 | Refresh stale data | `reindex` | refresh, reload, sync, update |
 
+## Logging
+
+| Concept | Word | NOT |
+|---|---|---|
+| A prefixed, level-aware log sink | `logger` | log, console, reporter |
+| Make a logger for a service | `buildLogger` | createLogger, getLogger, makeLogger |
+| Verbosity threshold | `level` | verbosity, severity, threshold |
+
 ## State
 
 | Concept | Word | NOT |

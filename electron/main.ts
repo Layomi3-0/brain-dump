@@ -15,7 +15,11 @@ import type { AppConfig } from './config'
 import { createWindow, toggleWindow, getMainWindow } from './window'
 import { registerIpcHandlers } from './ipc-handlers'
 import { startExtensionBridge } from './services/extension-bridge'
+import { buildLogger } from './services/logger'
 import type { WebSocketServer } from 'ws'
+
+const log = buildLogger('main')
+const workerLog = buildLogger('worker')
 
 // ── Services ──
 
@@ -77,11 +81,11 @@ function startVaultServices(config: AppConfig): void {
   wireVaultEvents()
 
   vaultService.on('ready', async () => {
-    console.log(`[main] Search index: ${searchService.getDocumentCount()} documents`)
+    log.info(`Search index: ${searchService.getDocumentCount()} documents`)
     contextService = new ContextService(vaultService, memoryService, obsidianCLI)
     contextService.start()
     await contextService.ready
-    console.log('[main] CONTEXT.md ready')
+    log.info('CONTEXT.md ready')
     triggerEmbedding(config.apiKey)
   })
 
@@ -102,11 +106,11 @@ function registerServiceInitHandler(): void {
   ipcMain.handle('services:init', async () => {
     try {
       const config = loadConfig()
-      console.log('[main] Reinitializing services after onboarding...')
+      log.info('Reinitializing services after onboarding...')
       startVaultServices(config)
       return { success: true }
     } catch (err) {
-      console.error('[services:init]', err)
+      log.error('services:init failed:', err)
       return { success: false }
     }
   })
@@ -118,7 +122,7 @@ function registerProjectSummaryHandler(): void {
       const config = loadConfig()
       return generateProjectSummary(vaultService, config.projectsFolder)
     } catch (err) {
-      console.error('[project:summary]', err)
+      log.error('project:summary failed:', err)
       return { projects: [], generatedAt: new Date().toISOString() }
     }
   })
@@ -132,9 +136,9 @@ function startEmbeddingWorker(apiKey: string): void {
   try {
     embeddingWorker = new Worker(join(__dirname, 'worker.js'))
     embeddingWorker.on('message', handleEmbeddingMessage)
-    embeddingWorker.on('error', (err) => console.error('[worker] Error:', err))
+    embeddingWorker.on('error', (err) => workerLog.error('Error:', err))
   } catch (err) {
-    console.error('[worker] Failed to start:', err)
+    workerLog.error('Failed to start:', err)
   }
 }
 
@@ -143,7 +147,7 @@ function handleEmbeddingMessage(msg: { type: string; success?: boolean; notePath
     memoryService.storeEmbedding(msg.notePath, new Float32Array(msg.embedding))
   }
   if (msg.type === 'embed:batch:complete') {
-    console.log('[worker] Embedding batch complete')
+    workerLog.debug('Embedding batch complete')
   }
 }
 
@@ -158,7 +162,7 @@ function triggerEmbedding(apiKey: string): void {
 
   if (needsEmbedding.length === 0) return
 
-  console.log(`[worker] Embedding ${needsEmbedding.length} notes...`)
+  workerLog.debug(`Embedding ${needsEmbedding.length} notes...`)
   embeddingWorker.postMessage({ type: 'embed:batch', notes: needsEmbedding, apiKey })
 }
 
@@ -186,7 +190,7 @@ function startBridge(): void {
       getObsidianCLI: () => obsidianCLI,
     })
   } catch (err) {
-    console.error('[main] Failed to start extension bridge:', err)
+    log.error('Failed to start extension bridge:', err)
   }
 }
 

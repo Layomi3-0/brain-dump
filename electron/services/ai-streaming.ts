@@ -3,6 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { getClaudeTools, getGeminiTools, executeTool } from './ai-tools'
 import type { ObsidianCLI } from './obsidian-cli'
 import type { Attachment } from '../ai-handler'
+import { buildLogger } from './logger'
 
 export interface StreamOptions {
   disableTools?: boolean
@@ -12,6 +13,8 @@ export interface StreamOptions {
 }
 
 const MAX_TOOL_TURNS = 15
+const geminiLog = buildLogger('ai:gemini')
+const claudeLog = buildLogger('ai:claude')
 
 function formatToolResult(result: { success: boolean; displayMessage: string }): string {
   return `\n\n> ${result.success ? '✓' : '✗'} ${result.displayMessage}\n\n`
@@ -41,7 +44,7 @@ export async function* streamGemini(
   const chat = startGeminiChat(geminiClient, model, systemPrompt, obsidianCLI, options)
   const messageParts = buildGeminiMessageParts(userMessage, options?.attachments ?? [])
   let response = await chat.sendMessageStream(messageParts)
-  console.log(`[ai:gemini] Streaming... (history: ${(options?.conversationHistory ?? []).length} msgs)`)
+  geminiLog.debug(`Streaming... (history: ${(options?.conversationHistory ?? []).length} msgs)`)
 
   let hitLimit = false
   for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
@@ -68,11 +71,11 @@ export async function* streamGemini(
   }
 
   if (hitLimit) {
-    console.warn(`[ai:gemini] Hit tool turn limit (${MAX_TOOL_TURNS})`)
+    geminiLog.warn(`Hit tool turn limit (${MAX_TOOL_TURNS})`)
     yield '\n\n> ⚠ I ran out of tool turns before finishing. Please try again or break your request into smaller steps.\n\n'
   }
 
-  console.log('[ai:gemini] Stream complete')
+  geminiLog.debug('Stream complete')
 }
 
 function startGeminiChat(
@@ -157,7 +160,7 @@ export async function* streamClaude(
   const vaultAvailable = obsidianCLI?.isAvailable() ?? false
   const tools = options?.disableTools ? [] : getClaudeTools(vaultAvailable)
   const messages = toClaudeMessages(options?.conversationHistory ?? [], userMessage, options?.attachments ?? [])
-  console.log(`[ai:claude] Messages: ${messages.length} (${(options?.conversationHistory ?? []).length} history + 1 new, ${(options?.attachments ?? []).length} attachments)`)
+  claudeLog.debug(`Messages: ${messages.length} (${(options?.conversationHistory ?? []).length} history + 1 new, ${(options?.attachments ?? []).length} attachments)`)
 
   let hitLimit = false
   for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
@@ -187,7 +190,7 @@ export async function* streamClaude(
   }
 
   if (hitLimit) {
-    console.warn(`[ai:claude] Hit tool turn limit (${MAX_TOOL_TURNS})`)
+    claudeLog.warn(`Hit tool turn limit (${MAX_TOOL_TURNS})`)
     yield '\n\n> ⚠ I ran out of tool turns before finishing. Please try again or break your request into smaller steps.\n\n'
   }
 }

@@ -2,7 +2,9 @@ import { readFileSync, existsSync, mkdirSync, cpSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import { app } from 'electron'
+import { buildLogger } from './logger'
 
+const log = buildLogger('prompts')
 const USER_PROMPTS_DIR = join(homedir(), '.brain-dump', 'prompts')
 const USER_MEMORY_DIR = join(homedir(), '.brain-dump', 'memory')
 // In dev, app.getAppPath() is the project root. In prod, it's the asar.
@@ -20,9 +22,9 @@ export class PromptService {
       try {
         mkdirSync(USER_PROMPTS_DIR, { recursive: true })
         cpSync(REPO_PROMPTS_DIR, USER_PROMPTS_DIR, { recursive: true })
-        console.log('[prompts] Copied default prompts to', USER_PROMPTS_DIR)
+        log.info('Copied default prompts to', USER_PROMPTS_DIR)
       } catch (err) {
-        console.error('[prompts] Failed to copy defaults:', err)
+        log.error('Failed to copy defaults:', err)
       }
       return
     }
@@ -36,7 +38,7 @@ export class PromptService {
   private ensureMemoryDir(): void {
     if (!existsSync(USER_MEMORY_DIR)) {
       mkdirSync(USER_MEMORY_DIR, { recursive: true })
-      console.log('[prompts] Created memory directory:', USER_MEMORY_DIR)
+      log.info('Created memory directory:', USER_MEMORY_DIR)
     }
   }
 
@@ -60,7 +62,7 @@ export class PromptService {
 
         if (!existsSync(userPath)) {
           cpSync(repoPath, userPath)
-          console.log(`[prompts] Added new skill: ${file}`)
+          log.debug(`Added new skill: ${file}`)
           continue
         }
 
@@ -68,11 +70,11 @@ export class PromptService {
         const userMtime = statSync(userPath).mtimeMs
         if (repoMtime > userMtime) {
           cpSync(repoPath, userPath)
-          console.log(`[prompts] Updated skill: ${file}`)
+          log.debug(`Updated skill: ${file}`)
         }
       }
     } catch (err) {
-      console.error('[prompts] Failed to sync skills:', err)
+      log.error('Failed to sync skills:', err)
     }
   }
 
@@ -83,12 +85,12 @@ export class PromptService {
       ['CONTEXT.md', join(USER_PROMPTS_DIR, 'CONTEXT.md')],
       ['PREFERENCES.md', join(USER_MEMORY_DIR, 'PREFERENCES.md')],
     ]
-    console.log('[prompts] Resolved paths:')
+    log.debug('Resolved paths:')
     for (const [label, path] of paths) {
       const status = existsSync(path) ? 'found' : 'missing'
-      console.log(`[prompts]   ${label}: ${path} [${status}]`)
+      log.debug(`  ${label}: ${path} [${status}]`)
     }
-    console.log(`[prompts]   repo fallback: ${REPO_PROMPTS_DIR}`)
+    log.debug(`  repo fallback: ${REPO_PROMPTS_DIR}`)
   }
 
   loadPrompt(name: string): string {
@@ -104,18 +106,18 @@ export class PromptService {
   private loadOptionalFile(absolutePath: string, label: string): string {
     try {
       if (!existsSync(absolutePath)) {
-        console.log(`[prompts] ${label} not found at ${absolutePath} — skipping`)
+        log.debug(`${label} not found at ${absolutePath} — skipping`)
         return ''
       }
       const content = readFileSync(absolutePath, 'utf-8').trim()
       if (!content) {
-        console.log(`[prompts] ${label} is empty — skipping`)
+        log.debug(`${label} is empty — skipping`)
         return ''
       }
-      console.log(`[prompts] ${label} loaded (${content.length} chars)`)
+      log.debug(`${label} loaded (${content.length} chars)`)
       return content
     } catch (err) {
-      console.error(`[prompts] Failed to read ${label}:`, err)
+      log.error(`Failed to read ${label}:`, err)
       return ''
     }
   }
@@ -145,7 +147,7 @@ export class PromptService {
       if (skill) parts.push(skill)
     }
 
-    console.log(`[prompts] Assembled system prompt: ${parts.length} sections (core=${!!core}, soul=${!!soul}, context=${!!context}, preferences=${!!preferences}, skill=${skillName ?? 'none'})`)
+    log.debug(`Assembled system prompt: ${parts.length} sections (core=${!!core}, soul=${!!soul}, context=${!!context}, preferences=${!!preferences}, skill=${skillName ?? 'none'})`)
 
     return parts.join('\n\n---\n\n')
   }

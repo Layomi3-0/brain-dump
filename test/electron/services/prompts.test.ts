@@ -137,16 +137,18 @@ describe('PromptService', () => {
 
       const result = svc.assembleSystemPrompt()
       const parts = result.split('\n\n---\n\n')
-      expect(parts[0]).toBe('CORE_CONTENT')
-      expect(parts[1]).toBe('SOUL_CONTENT')
+      expect(parts[0]).toContain('## Current Date')
+      expect(parts[1]).toBe('CORE_CONTENT')
+      expect(parts[2]).toBe('SOUL_CONTENT')
     })
 
-    it('skips missing sections', () => {
+    it('skips missing sections, leaving only the always-present date', () => {
       const svc = createService()
       mockExistsSync.mockReturnValue(false)
 
       const result = svc.assembleSystemPrompt()
-      expect(result).toBe('')
+      expect(result).toContain('## Current Date')
+      expect(result).not.toContain('\n\n---\n\n')
     })
 
     it('includes skill section when skillName provided', () => {

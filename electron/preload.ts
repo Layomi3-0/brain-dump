@@ -1,4 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { buildLogger } from './services/logger'
+
+const log = buildLogger('preload')
 
 const api = {
   search: (query: string) => ipcRenderer.invoke('search:query', query),
@@ -92,4 +95,4 @@ const api = {
 
 contextBridge.exposeInMainWorld('launcher', api)
 
-console.log('[preload] launcher API exposed to renderer')
+log.info('launcher API exposed to renderer')

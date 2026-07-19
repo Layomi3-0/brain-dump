@@ -5,9 +5,14 @@ import { homedir } from 'os'
 import type { AIService } from './services/ai'
 import type { MemoryService } from './services/memory'
 import { estimateTokens, CONTEXT_BUDGET } from './services/ai-helpers'
+import { buildLogger } from './services/logger'
 
 const SESSION_DIR = join(homedir(), '.brain-dump')
 const SESSION_FILE = join(SESSION_DIR, 'last-session-id')
+
+const log = buildLogger('ai-handler')
+const cancelLog = buildLogger('ai:cancel')
+const queryLog = buildLogger('ai:query')
 
 export interface ChunkSender {
   send(chunk: string): void
@@ -49,7 +54,7 @@ function loadOrCreateSessionId(): string {
       if (id) return id
     }
   } catch (err) {
-    console.warn('[ai-handler] failed to read persisted session ID:', err)
+    log.warn('failed to read persisted session ID:', err)
   }
   const fresh = `session-${Date.now()}`
   persistSessionId(fresh)
@@ -61,7 +66,7 @@ function persistSessionId(id: string): void {
     if (!existsSync(SESSION_DIR)) mkdirSync(SESSION_DIR, { recursive: true })
     writeFileSync(SESSION_FILE, id, 'utf-8')
   } catch (err) {
-    console.warn('[ai-handler] failed to persist session ID:', err)
+    log.warn('failed to persist session ID:', err)
   }
 }
 
@@ -101,10 +106,10 @@ const cancelTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
 export function cancelRequest(requestId: string): void {
   const controller = activeRequests.get(requestId)
   if (!controller) {
-    console.log(`[ai:cancel] No active request with id ${requestId}`)
+    cancelLog.debug(`No active request with id ${requestId}`)
     return
   }
-  console.log(`[ai:cancel] Aborting request ${requestId}`)
+  cancelLog.debug(`Aborting request ${requestId}`)
   pendingCancels.add(requestId)
   controller.abort()
   activeRequests.delete(requestId)
@@ -114,7 +119,7 @@ function scheduleCancelSafety(requestId: string, sender: ChunkSender): void {
   const timeout = setTimeout(() => {
     cancelTimeouts.delete(requestId)
     if (pendingCancels.has(requestId)) {
-      console.warn(`[ai:cancel] Force-finishing stale request ${requestId}`)
+      cancelLog.warn(`Force-finishing stale request ${requestId}`)
       pendingCancels.delete(requestId)
       sender.finish(true)
     }
@@ -139,7 +144,7 @@ export async function handleAIQuery(
   memoryService: MemoryService,
   attachments: Attachment[] = [],
 ): Promise<void> {
-  console.log(`[ai:query] Received (${requestId}):`, query.slice(0, 80), `(${attachments.length} attachments)`)
+  queryLog.debug(`Received (${requestId}):`, query.slice(0, 80), `(${attachments.length} attachments)`)
 
   if (!aiService.isAvailable()) {
     sender.send('AI is not configured. Set API keys in ~/.brain-dump/config.toml')
@@ -164,7 +169,7 @@ export async function handleAIQuery(
     if (fullResponse.length > 0) {
       memoryService.logInteraction(query, null, fullResponse, currentSessionId)
     }
-    console.log(`[ai:query] Complete (${requestId}), length: ${fullResponse.length}, interrupted: ${interrupted}`)
+    queryLog.debug(`Complete (${requestId}), length: ${fullResponse.length}, interrupted: ${interrupted}`)
   } finally {
     activeRequests.delete(requestId)
     clearCancelSafety(requestId)
@@ -176,7 +181,7 @@ function ensureConversationExists(memoryService: MemoryService, query: string): 
 
   const title = query.replace(/^[>/]\s*/, '').trim().slice(0, 50)
   memoryService.createConversation(currentSessionId, title)
-  console.log(`[ai:query] Created conversation: ${currentSessionId} — "${title}"`)
+  queryLog.debug(`Created conversation: ${currentSessionId} — "${title}"`)
 }
 
 function buildSessionContext(memoryService: MemoryService) {
@@ -213,9 +218,9 @@ async function streamToRenderer(
   } catch (err) {
     if (isAbortError(err) || signal?.aborted) {
       interrupted = true
-      console.log('[ai:query] Stream aborted')
+      queryLog.debug('Stream aborted')
     } else {
-      console.error('[ai:query] Stream error:', err)
+      queryLog.error('Stream error:', err)
       const errorMsg = `Error: ${err instanceof Error ? err.message : String(err)}`
       sender.send(errorMsg)
       fullResponse += errorMsg

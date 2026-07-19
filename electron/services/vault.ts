@@ -3,6 +3,9 @@ import matter from 'gray-matter'
 import { readFileSync, existsSync } from 'fs'
 import { join, relative, basename } from 'path'
 import { EventEmitter } from 'events'
+import { buildLogger } from './logger'
+
+const log = buildLogger('vault')
 
 export interface Note {
   path: string
@@ -34,7 +37,7 @@ export class VaultService extends EventEmitter {
 
   start(): void {
     if (!existsSync(this.vaultPath)) {
-      console.error(`[vault] Path does not exist: ${this.vaultPath}`)
+      log.error(`Path does not exist: ${this.vaultPath}`)
       return
     }
 
@@ -67,7 +70,7 @@ export class VaultService extends EventEmitter {
         this.handleUnlink(relPath)
       })
       .on('ready', () => {
-        console.log(`[vault] Indexed ${this.notes.size} notes from ${this.vaultPath}`)
+        log.info(`Indexed ${this.notes.size} notes from ${this.vaultPath}`)
         this.emit('ready')
       })
   }
@@ -117,7 +120,7 @@ export class VaultService extends EventEmitter {
 
       return { path: filePath, title, content, frontmatter, tags, headings, links, lastModified }
     } catch (err) {
-      console.error(`[vault] Failed to parse ${filePath}:`, err)
+      log.error(`Failed to parse ${filePath}:`, err)
       return null
     }
   }

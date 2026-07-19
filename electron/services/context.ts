@@ -4,7 +4,9 @@ import { homedir } from 'os'
 import type { VaultService } from './vault'
 import type { MemoryService } from './memory'
 import type { ObsidianCLI } from './obsidian-cli'
+import { buildLogger } from './logger'
 
+const log = buildLogger('context')
 const CONTEXT_PATH = join(homedir(), '.brain-dump', 'prompts', 'CONTEXT.md')
 
 export class ContextService {
@@ -49,10 +51,10 @@ export class ContextService {
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
 
       writeFileSync(CONTEXT_PATH, content, 'utf-8')
-      console.log(`[context] CONTEXT.md rebuilt (${content.length} chars)`)
+      log.debug(`CONTEXT.md rebuilt (${content.length} chars)`)
       this._resolveReady()
     }).catch(err => {
-      console.error('[context] Failed to rebuild CONTEXT.md:', err)
+      log.error('Failed to rebuild CONTEXT.md:', err)
       this._resolveReady()
     })
   }
